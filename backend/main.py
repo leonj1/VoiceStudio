@@ -739,6 +739,7 @@ def _phase_a_build_inner() -> None:
         media_tools as media_tools_router,  # Audio tools: ffmpeg/ffprobe/yt-dlp
         auth as auth_router,
         voice_convert,  # Studio Convert: speech-to-speech via ASR → TTS
+        voice_site,
     )
     from api.routers import mcp_bindings as _mcp_bindings_router  # noqa: E402
     from api.routers import telephony_twilio as _telephony_twilio_router  # noqa: E402
@@ -752,6 +753,7 @@ def _phase_a_build_inner() -> None:
         audiobook, longform_jobs, pronunciation, settings_router,
         media_tools_router, auth_router, _mcp_bindings_router,
         _telephony_twilio_router, _calls_router,
+        voice_site,
     ])
     # Download-acceleration state, once, for triage-from-logs (FDL-03).
     try:
@@ -1640,6 +1642,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 _SHELL_PATHS = {"/", "/index.html", "/favicon.ico", "/early-error-capture.js", "/health"}
+# The voice-sample page is static. Its upload and generate calls stay gated.
+_PUBLIC_PAGES = {"/voice", "/voice/"}
 
 
 def _is_public_path(path: str) -> bool:
@@ -1648,6 +1652,7 @@ def _is_public_path(path: str) -> bool:
     exchange, which validates the presented key itself."""
     return (
         path in _SHELL_PATHS
+        or path in _PUBLIC_PAGES
         or path.startswith("/assets/")
         or path.startswith("/favicon")
         or path == "/api/auth/session"
