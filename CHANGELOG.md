@@ -10,10 +10,12 @@ metadata and the backend fallback mirror it.
 
 **Highlights**
 
+- Clone a voice from an .m4a sample in the browser, then play or download it
 - Preview iOS and Android companion apps for your own VoiceStudio
 
 ### Added
 
+- A browser page at `/voice` clones speech from an uploaded .m4a sample and plays or downloads the result
 - Preview iOS and Android companion apps: drive your own VoiceStudio from your phone (speak, voices and cloning, dubbing, dictation) after pairing by QR code; build from source for now ([guide](docs/mobile.md)) (#2965)
 
 ### Docs

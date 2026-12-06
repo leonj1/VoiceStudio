@@ -127,12 +127,34 @@ Add `-- --install` for the networked managed-runtime installation check.
 
 > **Electron is the only desktop app and web UI.** Version 0.5.3 was the final Tauri release. Existing Tauri users must [install Electron separately](docs/electron-migration.md). The retired Tauri shell and legacy UI entry points have been removed.
 
+## Voice sample website
+
+A small page on the local backend: upload an `.m4a` voice sample, type text, then play or download speech in that voice. It uses the same voice-cloning engine as the app (OmniVoice by default). No third-party speech API.
+
+```bash
+bun install
+bun run setup:api          # Python environment and dependencies
+uv run python backend/main.py
+```
+
+Open [http://127.0.0.1:3900/voice](http://127.0.0.1:3900/voice). `bun run dev:api` serves the same page. The port is `OMNIVOICE_PORT` (default **3900**).
+
+To open it from an iPhone or iPad on the same Wi-Fi, bind the LAN and use this computer's address:
+
+```bash
+OMNIVOICE_BIND_HOST=0.0.0.0 uv run python backend/main.py
+# http://<lan-address>:3900/voice
+```
+
+That publishes the local API on your network. Leave it on a trusted network, or set `OMNIVOICE_API_KEY` and the app's share PIN and enter each one in its own field on the page. `.m4a` uploads are decoded with ffmpeg (`ffmpeg` on `PATH`, or `FFMPEG_PATH`). Clips longer than 60 seconds are refused. Accept the OmniVoice model terms in the desktop app's Model Catalogue before the first generation. Until that acceptance is recorded, the page returns 403 and does not download weights. After acceptance, the first generation downloads the selected engine's weights if they are not installed yet — OmniVoice is a multi-gigabyte Hugging Face model. CUDA, Apple Silicon (Metal), ROCm, and CPU all work; a machine without a GPU is slower. Hardware needs are the same as [performance](docs/performance.md).
+
 ## Documentation
 
 | Need | Start here |
 |---|---|
 | Setup help | [Troubleshooting](docs/install/troubleshooting.md) · [Model downloads](docs/downloading-models.md) |
 | Models & audio quality | [Engine guides](docs/engines/README.md) · [Benchmarks](docs/benchmarks.md) |
+| Voice sample page | [http://127.0.0.1:3900/voice](http://127.0.0.1:3900/voice) after the backend is running — see [Voice sample website](#voice-sample-website) |
 | Integrations | [Local API](docs/speech-platform.md) · [MCP](docs/mcp.md) · [Examples](examples/README.md) |
 | Phone companion (preview) | [iOS and Android apps](docs/mobile.md) |
 | Development | [Contributing](.github/CONTRIBUTING.md) ([CLA signing guidance](.github/CONTRIBUTING.md#contribution-licensing) for your first PR) · [Electron](electron/README.md) · [Changelog](CHANGELOG.md) |

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1116">
+  <title>VoiceStudio — Clone a voice</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0e1116;
+      --card: #171c24;
+      --line: #2a3340;
+      --text: #f4f1ea;
+      --muted: #a8b0bd;
+      --accent: #e8a44a;
+      --accent-ink: #1a1206;
+      --danger: #ffb4a8;
+      --danger-bg: #3a221e;
+      --ok: #b7e4c7;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(1200px 500px at 50% -10%, #243044 0%, transparent 55%),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      padding:
+        calc(24px + env(safe-area-inset-top))
+        calc(20px + env(safe-area-inset-right))
+        calc(32px + env(safe-area-inset-bottom))
+        calc(20px + env(safe-area-inset-left));
+    }
+    main {
+      max-width: 32rem;
+      margin: 0 auto;
+    }
+    .kicker {
+      margin: 0 0 0.35rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      color: var(--accent);
+    }
+    h1 { margin: 0 0 0.5rem; font-size: 1.85rem; line-height: 1.15; }
+    .lead { margin: 0 0 1.25rem; color: var(--muted); }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 1rem;
+      margin: 0 0 0.9rem;
+    }
+    label.field { display: block; font-weight: 600; }
+    .hint, .file-name, .count { color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+    .file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .file-name {
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    input[type="file"] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+    textarea, input[type="password"] {
+      width: 100%;
+      margin-top: 0.45rem;
+      padding: 0.75rem 0.8rem;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #0e1116;
+      color: var(--text);
+      font: inherit;
+      font-size: 16px;
+    }
+    textarea { min-height: 8.5rem; resize: vertical; }
+    button, .download {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0.7rem 1rem;
+      border-radius: 12px;
+      border: 0;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: inherit;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.secondary, .download.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.55; cursor: progress; }
+    .choose { width: 100%; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; }
+    .actions > * { flex: 1 1 8rem; }
+    .error {
+      margin: 0.75rem 0 0;
+      padding: 0.75rem 0.85rem;
+      border-radius: 12px;
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+    .progress { margin-top: 0.9rem; }
+    .track {
+      height: 8px;
+      border-radius: 99px;
+      background: #0e1116;
+      overflow: hidden;
+    }
+    .bar {
+      height: 100%;
+      width: 40%;
+      border-radius: inherit;
+      background: var(--accent);
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    .bar.determinate { animation: none; }
+    @keyframes slide {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(320%); }
+    }
+    #progress-label { margin: 0.45rem 0 0; color: var(--muted); }
+    audio { width: 100%; margin-top: 0.35rem; }
+    details { color: var(--muted); }
+    details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+    footer { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0.2rem 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="kicker">VoiceStudio</p>
+    <h1>Clone a voice</h1>
+    <p class="lead">Upload an .m4a recording, type what it should say, then play or download the result. Speech is generated on this computer.</p>
+
+    <section id="upload-panel">
+      <label class="choose" for="file">Choose an .m4a voice sample</label>
+      <input id="file" type="file" accept=".m4a,audio/mp4,audio/x-m4a,audio/m4a">
+      <p class="hint">.m4a only. A few seconds of one person speaking clearly works best. Clips over 60 seconds are refused.</p>
+      <div class="actions">
+        <button id="choose" type="button">Choose .m4a file</button>
+      </div>
+    </section>
+
+    <section id="speak-panel" hidden>
+      <div class="file-row">
+        <p class="file-name" id="sample-name"></p>
+        <button id="change" class="secondary" type="button">Change</button>
+      </div>
+      <label class="field" for="text">Text
+        <textarea id="text" maxlength="2000" placeholder="Type the words to speak"></textarea>
+      </label>
+      <p class="count"><span id="count">0</span> / 2000</p>
+      <div class="actions">
+        <button id="generate" type="button">Generate speech</button>
+      </div>
+    </section>
+
+    <div class="progress" id="progress" hidden>
+      <div class="track" aria-hidden="true"><div class="bar" id="bar"></div></div>
+      <p id="progress-label" role="status">Generating speech…</p>
+    </div>
+    <div class="actions" id="cancel-row" hidden>
+      <button id="cancel" class="secondary" type="button">Cancel</button>
+    </div>
+
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <section id="result" hidden>
+      <label class="field" for="player">Result</label>
+      <audio id="player" controls></audio>
+      <div class="actions">
+        <a id="download" class="download" download="voicestudio.wav" href="">Download</a>
+        <button id="share" class="secondary" type="button" hidden>Share</button>
+      </div>
+    </section>
+
+    <details id="key-details">
+      <summary>Access for another device</summary>
+      <label class="field" for="api-key">API key
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field" for="share-pin">Share PIN
+        <input id="share-pin" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="hint">Leave both empty on the computer that is running VoiceStudio. On a phone, fill in only the credential this server asks for.</p>
+    </details>
+
+    <footer>Local voice cloning. The sample and the text stay on this machine.</footer>
+  </main>
+  <noscript><p class="error">This page needs JavaScript to upload a sample and generate speech.</p></noscript>
+  <script>
+    const fileInput = document.getElementById("file");
+    const choose = document.getElementById("choose");
+    const uploadPanel = document.getElementById("upload-panel");
+    const speakPanel = document.getElementById("speak-panel");
+    const sampleName = document.getElementById("sample-name");
+    const changeBtn = document.getElementById("change");
+    const text = document.getElementById("text");
+    const count = document.getElementById("count");
+    const generateBtn = document.getElementById("generate");
+    const cancelBtn = document.getElementById("cancel");
+    const progress = document.getElementById("progress");
+    const progressLabel = document.getElementById("progress-label");
+    const bar = document.getElementById("bar");
+    const errorBox = document.getElementById("error");
+    const result = document.getElementById("result");
+    const player = document.getElementById("player");
+    const download = document.getElementById("download");
+    const shareBtn = document.getElementById("share");
+    const apiKey = document.getElementById("api-key");
+    const sharePin = document.getElementById("share-pin");
+    const keyDetails = document.getElementById("key-details");
+    const cancelRow = document.getElementById("cancel-row");
+
+    let sampleId = "";
+    let objectUrl = "";
+    let audioFile = null;
+    let active = null;
+    let timer = 0;
+
+    function showError(message) {
+      errorBox.hidden = !message;
+      errorBox.textContent = message || "";
+      if (message && /api key|pin required/i.test(message)) keyDetails.open = true;
+    }
+
+    function authHeaders() {
+      const headers = {};
+      const key = apiKey.value.trim();
+      const pin = sharePin.value.trim();
+      if (key) headers.Authorization = "Bearer " + key;
+      if (pin) headers["X-OmniVoice-Pin"] = pin;
+      return headers;
+    }
+
+    function busy(on) {
+      choose.disabled = on;
+      changeBtn.disabled = on;
+      generateBtn.disabled = on;
+      fileInput.disabled = on;
+      text.disabled = on;
+      cancelRow.hidden = !on;
+    }
+
+    function stopTimer() {
+      if (timer) clearInterval(timer);
+      timer = 0;
+    }
+
+    function startProgress(label) {
+      progress.hidden = false;
+      bar.classList.remove("determinate");
+      bar.style.width = "";
+      const started = Date.now();
+      progressLabel.textContent = label;
+      stopTimer();
+      timer = setInterval(() => {
+        const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+        progressLabel.textContent = label + " " + seconds + "s";
+      }, 1000);
+    }
+
+    function setDeterminate(percent, label) {
+      progress.hidden = false;
+      bar.classList.add("determinate");
+      bar.style.width = Math.max(0, Math.min(100, percent)) + "%";
+      progressLabel.textContent = label;
+    }
+
+    function hideProgress() {
+      progress.hidden = true;
+      stopTimer();
+    }
+
+    async function readError(res) {
+      const raw = await res.text();
+      try {
+        const body = JSON.parse(raw);
+        if (typeof body.detail === "string") return body.detail;
+        if (Array.isArray(body.detail)) {
+          return body.detail.map((item) => item.msg || String(item)).join(" ");
+        }
+      } catch (_err) { /* not JSON */ }
+      return raw.slice(0, 300) || ("Request failed (" + res.status + ").");
+    }
+
+    function clearResult() {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = "";
+      audioFile = null;
+      player.removeAttribute("src");
+      player.load();
+      download.href = "";
+      result.hidden = true;
+      shareBtn.hidden = true;
+    }
+
+    choose.addEventListener("click", () => fileInput.click());
+    changeBtn.addEventListener("click", () => {
+      sampleId = "";
+      speakPanel.hidden = true;
+      uploadPanel.hidden = false;
+      clearResult();
+      showError("");
+      hideProgress();
+      fileInput.value = "";
+      fileInput.click();
+    });
+
+    text.addEventListener("input", () => {
+      count.textContent = String(text.value.length);
+    });
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      upload(file);
+    });
+
+    function upload(file) {
+      const name = file.name || "sample.m4a";
+      if (!name.toLowerCase().endsWith(".m4a")) {
+        showError("Upload an .m4a voice sample. This file is " + (name.includes(".") ? name.slice(name.lastIndexOf(".")) : "without an extension") + ".");
+        fileInput.value = "";
+        return;
+      }
+      showError("");
+      clearResult();
+      busy(true);
+      setDeterminate(0, "Uploading…");
+      const body = new FormData();
+      body.append("file", file, name);
+      const xhr = new XMLHttpRequest();
+      active = xhr;
+      xhr.open("POST", "/voice/samples");
+      const headers = authHeaders();
+      Object.keys(headers).forEach((key) => xhr.setRequestHeader(key, headers[key]));
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return;
+        const percent = Math.round((event.loaded / event.total) * 100);
+        setDeterminate(percent, "Uploading… " + percent + "%");
+      };
+      xhr.onload = () => {
+        active = null;
+        busy(false);
+        hideProgress();
+        if (xhr.status < 200 || xhr.status >= 300) {
+          let message = xhr.responseText || ("Upload failed (" + xhr.status + ").");
+          try {
+            const parsed = JSON.parse(xhr.responseText);
+            if (typeof parsed.detail === "string") message = parsed.detail;
+          } catch (_err) { /* keep raw text */ }
+          showError(message);
+          return;
+        }
+        const parsed = JSON.parse(xhr.responseText);
+        sampleId = parsed.id;
+        sampleName.textContent = parsed.filename || name;
+        uploadPanel.hidden = true;
+        speakPanel.hidden = false;
+        text.focus();
+      };
+      xhr.onerror = () => {
+        active = null;
+        busy(false);
+        hideProgress();
+        showError("Upload failed. Check that this page can reach VoiceStudio.");
+      };
+      xhr.onabort = () => {
+        active = null;
+        busy(false);
+        hideProgress();
+      };
+      xhr.send(body);
+    }
+
+    cancelBtn.addEventListener("click", () => {
+      if (active && active.abort) active.abort();
+      if (active && active instanceof AbortController) active.abort();
+    });
+
+    generateBtn.addEventListener("click", () => { generate(); });
+
+    async function generate() {
+      const words = text.value.trim();
+      if (!sampleId) {
+        showError("Upload an .m4a voice sample first.");
+        return;
+      }
+      if (!words) {
+        showError("Type the words to speak.");
+        text.focus();
+        return;
+      }
+      showError("");
+      clearResult();
+      busy(true);
+      startProgress("Generating speech…");
+      const controller = new AbortController();
+      active = controller;
+      try {
+        const res = await fetch("/voice/generate", {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify({ sample_id: sampleId, text: words }),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          showError(await readError(res));
+          return;
+        }
+        const blob = await readAudio(res);
+        audioFile = new File([blob], "voicestudio.wav", { type: "audio/wav" });
+        objectUrl = URL.createObjectURL(audioFile);
+        player.src = objectUrl;
+        download.href = objectUrl;
+        result.hidden = false;
+        const canShare = navigator.canShare && navigator.canShare({ files: [audioFile] });
+        shareBtn.hidden = !canShare;
+        player.play().catch(() => { /* autoplay can be blocked; controls still work */ });
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        showError("Couldn't generate speech. " + (err && err.message ? err.message : "Try again."));
+      } finally {
+        active = null;
+        busy(false);
+        hideProgress();
+      }
+    }
+
+    async function readAudio(res) {
+      if (!res.body || !res.body.getReader) return res.blob();
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const step = await reader.read();
+        if (step.done) break;
+        chunks.push(step.value);
+        received += step.value.length;
+        progressLabel.textContent = "Receiving audio… " + Math.round(received / 1024) + " KB";
+      }
+      return new Blob(chunks, { type: "audio/wav" });
+    }
+
+    shareBtn.addEventListener("click", async () => {
+      if (!audioFile) return;
+      try {
+        await navigator.share({ files: [audioFile], title: "VoiceStudio" });
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        showError("Couldn't share this audio.");
+      }
+    });
+  </script>
+</body>
+</html>
