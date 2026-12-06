@@ -4,6 +4,9 @@
 decodes it to WAV. ``POST /voice/generate`` sends that WAV through the
 existing ``/generate`` voice-cloning path — the same engines, reference
 audio, and watermarking the desktop app uses.
+
+The page is served by the backend so a phone can open the API it already
+reaches without building the desktop UI.
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ import unicodedata
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from starlette.datastructures import Headers
@@ -29,6 +32,7 @@ from services.voice_site import (
     VoiceSiteError,
     convert_m4a_to_wav,
     display_name,
+    upload_body_too_large,
     validate_m4a_upload,
 )
 
@@ -82,21 +86,47 @@ def voice_page() -> HTMLResponse:
     return _page()
 
 
+_TOO_LARGE = "This voice sample is larger than 32 MB. Upload a shorter .m4a clip."
+
+
 @router.post("/voice/samples", response_model=SampleOut)
-async def upload_sample(file: UploadFile = File(...)) -> SampleOut:
-    """Store an .m4a voice sample as WAV for a later generate call."""
-    data = await file.read(MAX_SAMPLE_BYTES + 1)
-    error = validate_m4a_upload(file.filename, file.content_type, data)
-    if error:
-        status = 413 if "32 MB" in error else 400
-        raise HTTPException(status_code=status, detail=error)
-    sample_id = uuid.uuid4().hex
+async def upload_sample(request: Request) -> SampleOut:
+    """Store an .m4a voice sample as WAV for a later generate call.
+
+    A declared Content-Length above the cap is refused before the multipart
+    parser runs. The parser's own part limit stops a chunked body at the
+    same cap, so the rest of a larger upload is not stored.
+    """
+    if upload_body_too_large(request.headers.get("content-length")):
+        raise HTTPException(status_code=413, detail=_TOO_LARGE)
     try:
-        dest = sample_wav_path(sample_id)
-        await convert_m4a_to_wav(data, dest)
-    except VoiceSiteError as exc:
-        raise _http(exc) from exc
-    return SampleOut(id=sample_id, filename=display_name(file.filename))
+        form = await request.form(
+            max_files=1,
+            max_fields=1,
+            max_part_size=MAX_SAMPLE_BYTES + 1,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 400 and "maximum size" in str(exc.detail).lower():
+            raise HTTPException(status_code=413, detail=_TOO_LARGE) from exc
+        raise
+    try:
+        file = form.get("file")
+        if not isinstance(file, StarletteUploadFile):
+            raise HTTPException(status_code=400, detail="Upload an .m4a voice sample.")
+        data = await file.read(MAX_SAMPLE_BYTES + 1)
+        error = validate_m4a_upload(file.filename, file.content_type, data)
+        if error:
+            status = 413 if "32 MB" in error else 400
+            raise HTTPException(status_code=status, detail=error)
+        sample_id = uuid.uuid4().hex
+        try:
+            dest = sample_wav_path(sample_id)
+            await convert_m4a_to_wav(data, dest)
+        except VoiceSiteError as exc:
+            raise _http(exc) from exc
+        return SampleOut(id=sample_id, filename=display_name(file.filename))
+    finally:
+        await form.close()
 
 
 @router.post("/voice/generate")

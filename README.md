@@ -146,7 +146,7 @@ OMNIVOICE_BIND_HOST=0.0.0.0 uv run python backend/main.py
 # http://<lan-address>:3900/voice
 ```
 
-That publishes the local API on your network. Leave it on a trusted network, or set `OMNIVOICE_API_KEY` (or the app's share PIN) and enter it on the page. `.m4a` uploads are decoded with ffmpeg (`ffmpeg` on `PATH`, or `FFMPEG_PATH`). The first generation downloads the selected engine's weights if they are not installed yet — OmniVoice is a multi-gigabyte Hugging Face model. CUDA, Apple Silicon (Metal), ROCm, and CPU all work; a machine without a GPU is slower. Hardware needs are the same as [performance](docs/performance.md).
+That publishes the local API on your network. Leave it on a trusted network, or set `OMNIVOICE_API_KEY` and the app's share PIN and enter each one in its own field on the page. `.m4a` uploads are decoded with ffmpeg (`ffmpeg` on `PATH`, or `FFMPEG_PATH`). Clips longer than 60 seconds are refused. Accept the OmniVoice model terms in the desktop app's Model Catalogue before the first generation. Until that acceptance is recorded, the page returns 403 and does not download weights. After acceptance, the first generation downloads the selected engine's weights if they are not installed yet — OmniVoice is a multi-gigabyte Hugging Face model. CUDA, Apple Silicon (Metal), ROCm, and CPU all work; a machine without a GPU is slower. Hardware needs are the same as [performance](docs/performance.md).
 
 ## Documentation
 

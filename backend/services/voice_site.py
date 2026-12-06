@@ -30,6 +30,12 @@ M4A_CONTENT_TYPES = frozenset({
 })
 
 MAX_SAMPLE_BYTES = 32 * 1024 * 1024
+# Multipart framing around a max-size file. A declared Content-Length above
+# the file cap plus this overhead is refused before the body is parsed.
+MULTIPART_OVERHEAD = 64 * 1024
+# A voice sample, not a recording. Caps the WAV even when the .m4a is small.
+MAX_SAMPLE_SECONDS = 60.0
+MAX_WAV_BYTES = 16 * 1024 * 1024
 MAX_TEXT_CHARS = 2000
 
 
@@ -40,6 +46,17 @@ class VoiceSiteError(Exception):
         super().__init__(detail)
         self.detail = detail
         self.status = status
+
+
+def upload_body_too_large(content_length: Optional[str]) -> bool:
+    """True when a declared body cannot fit a sample inside the byte cap."""
+    if content_length is None or not str(content_length).strip():
+        return False
+    try:
+        declared = int(str(content_length).strip())
+    except ValueError:
+        return False
+    return declared > MAX_SAMPLE_BYTES + MULTIPART_OVERHEAD
 
 
 def content_type_base(value: Optional[str]) -> str:
@@ -93,6 +110,21 @@ def validate_m4a_upload(
     return None
 
 
+def _wav_duration_s(path: str) -> Optional[float]:
+    """Duration of a PCM WAV, or None when the file is not one."""
+    import wave
+
+    try:
+        with wave.open(path, "rb") as handle:
+            rate = handle.getframerate()
+            frames = handle.getnframes()
+    except (wave.Error, EOFError, OSError):
+        return None
+    if rate <= 0:
+        return None
+    return frames / float(rate)
+
+
 def _ffmpeg_tail(err: bytes) -> str:
     text = (err or b"").decode("utf-8", "replace")
     text = " ".join(text.split())
@@ -126,10 +158,15 @@ async def convert_m4a_to_wav(data: bytes, dest_wav: str) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+        # ``-t`` stops the demuxer, and ``-fs`` stops the muxer. Either can
+        # end the process with exit 0 and a short file, so the size and
+        # duration checks below decide whether that file is stored.
         cmd = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+            "-t", str(MAX_SAMPLE_SECONDS + 1),
             "-i", src,
             "-map", "0:a:0", "-ac", "1", "-c:a", "pcm_s16le",
+            "-fs", str(MAX_WAV_BYTES),
             "-f", "wav",
             part,
         ]
@@ -153,6 +190,22 @@ async def convert_m4a_to_wav(data: bytes, dest_wav: str) -> None:
             if tail:
                 detail = f"{detail} {tail}"
             raise VoiceSiteError(detail)
+        if os.path.getsize(part) >= MAX_WAV_BYTES:
+            raise VoiceSiteError(
+                "This voice sample is too long. Use a clip under 60 seconds.",
+                status=413,
+            )
+        duration = _wav_duration_s(part)
+        if duration is None:
+            raise VoiceSiteError(
+                "Couldn't read this .m4a file. It may be damaged, or it may "
+                "not contain an audio track."
+            )
+        if duration > MAX_SAMPLE_SECONDS:
+            raise VoiceSiteError(
+                "This voice sample is too long. Use a clip under 60 seconds.",
+                status=413,
+            )
         os.replace(part, dest_wav)
     finally:
         try:

@@ -156,7 +156,7 @@
     <section id="upload-panel">
       <label class="choose" for="file">Choose an .m4a voice sample</label>
       <input id="file" type="file" accept=".m4a,audio/mp4,audio/x-m4a,audio/m4a">
-      <p class="hint">.m4a only. A few seconds of one person speaking clearly works best.</p>
+      <p class="hint">.m4a only. A few seconds of one person speaking clearly works best. Clips over 60 seconds are refused.</p>
       <div class="actions">
         <button id="choose" type="button">Choose .m4a file</button>
       </div>
@@ -173,13 +173,16 @@
       <p class="count"><span id="count">0</span> / 2000</p>
       <div class="actions">
         <button id="generate" type="button">Generate speech</button>
-        <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
-      </div>
-      <div class="progress" id="progress" hidden>
-        <div class="track" aria-hidden="true"><div class="bar" id="bar"></div></div>
-        <p id="progress-label" role="status">Generating speech…</p>
       </div>
     </section>
+
+    <div class="progress" id="progress" hidden>
+      <div class="track" aria-hidden="true"><div class="bar" id="bar"></div></div>
+      <p id="progress-label" role="status">Generating speech…</p>
+    </div>
+    <div class="actions" id="cancel-row" hidden>
+      <button id="cancel" class="secondary" type="button">Cancel</button>
+    </div>
 
     <p class="error" id="error" role="alert" hidden></p>
 
@@ -193,11 +196,14 @@
     </section>
 
     <details id="key-details">
-      <summary>Access key for another device</summary>
-      <label class="field" for="access-key">API key or share PIN
-        <input id="access-key" type="password" autocomplete="current-password" spellcheck="false">
+      <summary>Access for another device</summary>
+      <label class="field" for="api-key">API key
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false">
       </label>
-      <p class="hint">Leave this empty on the computer that is running VoiceStudio. On a phone, paste the key only if this server asks for one.</p>
+      <label class="field" for="share-pin">Share PIN
+        <input id="share-pin" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="hint">Leave both empty on the computer that is running VoiceStudio. On a phone, fill in only the credential this server asks for.</p>
     </details>
 
     <footer>Local voice cloning. The sample and the text stay on this machine.</footer>
@@ -222,23 +228,16 @@
     const player = document.getElementById("player");
     const download = document.getElementById("download");
     const shareBtn = document.getElementById("share");
-    const accessKey = document.getElementById("access-key");
+    const apiKey = document.getElementById("api-key");
+    const sharePin = document.getElementById("share-pin");
     const keyDetails = document.getElementById("key-details");
+    const cancelRow = document.getElementById("cancel-row");
 
-    const KEY = "voicestudio.voiceSiteKey";
     let sampleId = "";
-    let sampleFile = null;
     let objectUrl = "";
     let audioFile = null;
     let active = null;
     let timer = 0;
-
-    accessKey.value = sessionStorage.getItem(KEY) || "";
-    accessKey.addEventListener("change", () => {
-      const value = accessKey.value.trim();
-      if (value) sessionStorage.setItem(KEY, value);
-      else sessionStorage.removeItem(KEY);
-    });
 
     function showError(message) {
       errorBox.hidden = !message;
@@ -247,12 +246,12 @@
     }
 
     function authHeaders() {
-      const value = accessKey.value.trim();
-      if (!value) return {};
-      return {
-        Authorization: "Bearer " + value,
-        "X-OmniVoice-Pin": value,
-      };
+      const headers = {};
+      const key = apiKey.value.trim();
+      const pin = sharePin.value.trim();
+      if (key) headers.Authorization = "Bearer " + key;
+      if (pin) headers["X-OmniVoice-Pin"] = pin;
+      return headers;
     }
 
     function busy(on) {
@@ -261,7 +260,7 @@
       generateBtn.disabled = on;
       fileInput.disabled = on;
       text.disabled = on;
-      cancelBtn.hidden = !on;
+      cancelRow.hidden = !on;
     }
 
     function stopTimer() {
@@ -377,7 +376,6 @@
         }
         const parsed = JSON.parse(xhr.responseText);
         sampleId = parsed.id;
-        sampleFile = file;
         sampleName.textContent = parsed.filename || name;
         uploadPanel.hidden = true;
         speakPanel.hidden = false;
